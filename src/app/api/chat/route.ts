@@ -15,7 +15,9 @@ export async function POST(req:Request){
  const p=parsed.data;const abort=new AbortController();const onAbort=()=>abort.abort();req.signal.addEventListener("abort",onAbort,{once:true});if(req.signal.aborted)abort.abort();
  const timer=setTimeout(()=>abort.abort(),15*60*1000);
  const release=()=>{clearTimeout(timer);req.signal.removeEventListener("abort",onAbort);state.nexusBusy=false;};
- const store=db();const userId=randomUUID(),messageId=randomUUID(),runId=randomUUID(),now=Date.now();
+ let store:ReturnType<typeof db>;
+ try{store=db();}catch{release();return Response.json({error:"Local database is unavailable."},{status:503});}
+ const userId=randomUUID(),messageId=randomUUID(),runId=randomUUID(),now=Date.now();
  let history:Turn[];
  try{
  if(!(await models(AbortSignal.any([abort.signal,AbortSignal.timeout(5000)]))).includes(p.model)){release();return Response.json({error:"Select an installed local model."},{status:400});}

@@ -1,7 +1,7 @@
 import {lines} from "../lib/protocol";
 import {localEndpoint} from "./guard";
 import {generationOptions,checkFinish,type GenerationOptions} from "../lib/generation";
-export type Turn={role:"system"|"user"|"assistant";content:string};
+export type Turn={role:"system"|"user"|"assistant";content:string;images?:string[]};
 const base=()=>localEndpoint(process.env.OLLAMA_URL||"http://127.0.0.1:11434");
 export async function models(signal?:AbortSignal){
  const r=await fetch(base()+"/api/tags",{cache:"no-store",redirect:"error",signal:signal||AbortSignal.timeout(5000)});

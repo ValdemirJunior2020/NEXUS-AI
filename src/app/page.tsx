@@ -1,1 +1,1 @@
-import {ChatStudio} from "@/components/chat-studio";export default function Page(){return <ChatStudio/>;}
+import {AccountGate} from "@/components/account-gate";export default function Page(){return <AccountGate/>;}

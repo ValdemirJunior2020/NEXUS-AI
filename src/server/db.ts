@@ -14,6 +14,14 @@ function open(){
  CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,mode TEXT NOT NULL,status TEXT NOT NULL,created_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS memories(id TEXT PRIMARY KEY,content TEXT NOT NULL,created_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,stage TEXT NOT NULL,status TEXT NOT NULL,summary TEXT NOT NULL);`);
+ sqlite.transaction(()=>{
+ for(const table of ["chats","memories"]){const cols=sqlite.pragma("table_info("+table+")") as {name:string}[];if(!cols.some(c=>c.name==="owner_id"))sqlite.exec("ALTER TABLE "+table+" ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'legacy'");}
+ sqlite.exec(`CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('admin','member')),active INTEGER NOT NULL DEFAULT 1,created_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS invites(id TEXT PRIMARY KEY,email TEXT NOT NULL,expires_at INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS chats_owner ON chats(owner_id);
+ CREATE INDEX IF NOT EXISTS memories_owner ON memories(owner_id);`);
+ })();
  return drizzle(sqlite,{schema});
 }
 export function db(){return cache.nexusDb??=open();}

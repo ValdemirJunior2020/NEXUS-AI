@@ -1,6 +1,6 @@
 import {randomBytes,createHash,scryptSync,timingSafeEqual,randomUUID} from "node:crypto";
 import {eq,and,gt} from "drizzle-orm";
-import {db} from "./db";import {users,sessions,invites,chats,memories} from "./schema";
+import {db} from "./db";import {users,sessions,chats,memories} from "./schema";
 import {requestOriginAllowed,validEmail} from "../lib/accounts";
 export class SetupError extends Error{constructor(message:string){super(message);this.name="SetupError";}}
 export type Actor={id:string;email:string;role:"admin"|"member"};
@@ -16,12 +16,11 @@ export function cookie(req:Request,value:string,maxAge:number){return "nexus_ses
 export function createSession(req:Request,userId:string){const raw=token();db().insert(sessions).values({id:hashToken(raw),userId,expiresAt:Date.now()+7*86400000}).run();return cookie(req,raw,7*86400);}
 const rate=globalThis as typeof globalThis & {nexusAuthAttempts?:{start:number;count:number}};
 export function authBudget(){const now=Date.now();let state=rate.nexusAuthAttempts;if(!state||now-state.start>60000)state=rate.nexusAuthAttempts={start:now,count:0};return ++state.count<=12;}
-export function register(email:string,password:string,code:string,req:Request):Actor{
+export function register(email:string,password:string,req:Request):Actor{
  email=validEmail(email);const store=db();const first=!store.select({id:users.id}).from(users).limit(1).get();
- if(first){const secret=(process.env.NEXUS_BOOTSTRAP_CODE||"").trim();if(remote(req))throw new SetupError("First administrator must register on the local computer.");if(secret.length<24)throw new SetupError("NEXUS_BOOTSTRAP_CODE is missing or too short. Set it in .env.local and restart the server.");if(!timingSafeEqual(Buffer.from(hashToken(code.trim()),"hex"),Buffer.from(hashToken(secret),"hex")))throw new SetupError("Administrator setup code does not match .env.local. Copy the entire code again.");}
+ if(first&&remote(req))throw new SetupError("The owner must create the first account on the local computer before public signup opens.");
  const digest=passwordHash(password);const id=randomUUID();
  return store.transaction(tx=>{const empty=!tx.select({id:users.id}).from(users).limit(1).get();if(empty!==first)throw Error("Setup state changed; retry.");
- if(!first){const inv=tx.select().from(invites).where(and(eq(invites.id,hashToken(code.trim())),eq(invites.email,email),gt(invites.expiresAt,Date.now()))).get();if(!inv)throw Error("Invalid or expired invitation.");tx.delete(invites).where(eq(invites.id,inv.id)).run();}
  const role=first?"admin":"member";tx.insert(users).values({id,email,passwordHash:digest,role,active:1,createdAt:Date.now()}).run();
  if(first){tx.update(chats).set({ownerId:id}).where(eq(chats.ownerId,"legacy")).run();tx.update(memories).set({ownerId:id}).where(eq(memories.ownerId,"legacy")).run();}
  return {id,email,role};});

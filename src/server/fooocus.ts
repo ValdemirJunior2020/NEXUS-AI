@@ -1,4 +1,5 @@
 import {randomUUID,randomInt} from "node:crypto";
+import {readProgress} from "../lib/image-progress";
 import {localEndpoint} from "./guard";
 type Component={id:number;type:string;props:{value?:unknown;elem_id?:string;label?:string}};
 type Dependency={targets:number[];inputs:number[];outputs:number[];trigger_after:number|null;backend_fn:boolean;types:{generator:boolean}};
@@ -42,10 +43,10 @@ export function galleryName(value:unknown):string|null{
  if(!/^(?:[A-Za-z]:[\\/]|\/)[^\r\n]*[\\/]gradio[\\/][a-f0-9]{32,64}[\\/][^\\/]+\.png$/i.test(name)||name.split(/[\\/]/).includes(".."))return null;
  return name;
 }
-export async function generateImage(prompt:string){
+export async function generateImage(prompt:string,onProgress:(percent:number)=>void=()=>{}){
  const base=engine(),p=plan(await config(),prompt),session=randomUUID().replace(/-/g,"");let name:string|null=null;
  await queued(base,session,p.task,p.data);
- await queued(base,session,p.generate,[null],data=>{name=galleryName(data[p.gallery])||name;});
+ await queued(base,session,p.generate,[null],data=>{const percent=readProgress(data[0]);if(percent!==null)onProgress(percent);name=galleryName(data[p.gallery])||name;});
  if(!name)throw Error("Fooocus returned no recognized PNG gallery file. Check its terminal.");
  const response=await fetch(base+"/file="+encodeURIComponent(name),{redirect:"error",signal:AbortSignal.timeout(30000)});
  if(!response.ok||!response.body)throw Error("Could not retrieve the generated image.");

@@ -9,7 +9,7 @@ import {localRequest} from "@/server/guard";import {generate,models,type Turn} f
 import {runDebate} from "@/server/debate";
 import {agentIds,runECC} from "@/server/ecc";import type {StreamEvent} from "@/lib/protocol";
 export const runtime="nodejs";export const dynamic="force-dynamic";
-const input=z.object({chatId:z.string().uuid(),text:z.string().trim().min(1).max(16000),model:z.string().min(1).max(160),mode:z.enum(["simple","ecc","debate"]),agent:z.enum(agentIds).default("architect"),instructions:z.string().max(4000).default(""),numCtx:z.union([z.literal(8192),z.literal(16384),z.literal(32768)]).default(16384),numPredict:z.union([z.literal(2048),z.literal(4096),z.literal(8192)]).default(8192),continueId:z.string().uuid().optional(),useMemory:z.boolean().default(false),images:z.array(z.string().max(2800000).regex(/^[A-Za-z0-9+/]+={0,2}$/)).max(3).default([])});
+const input=z.object({chatId:z.string().uuid(),text:z.string().trim().min(1).max(16000),mode:z.enum(["simple","ecc","debate"]),agent:z.enum(agentIds).default("architect"),instructions:z.string().max(4000).default(""),numCtx:z.union([z.literal(8192),z.literal(16384),z.literal(32768)]).default(16384),numPredict:z.union([z.literal(2048),z.literal(4096),z.literal(8192)]).default(8192),continueId:z.string().uuid().optional(),useMemory:z.boolean().default(false),images:z.array(z.string().max(2800000).regex(/^[A-Za-z0-9+/]+={0,2}$/)).max(3).default([])});
 const state=globalThis as typeof globalThis & {nexusBusy?:boolean};
 export async function POST(req:Request){
  const user=actor(req);if(!user||!req.headers.get("content-type")?.startsWith("application/json"))return new Response(null,{status:403});
@@ -17,17 +17,17 @@ export async function POST(req:Request){
  let raw;try{const text=await req.text();if(text.length>9000000)return new Response(null,{status:413});raw=JSON.parse(text);}catch{return Response.json({error:"Invalid JSON"},{status:400});}
  const parsed=input.safeParse(raw);if(!parsed.success)return Response.json({error:"Invalid chat request"},{status:400});
  if(state.nexusBusy)return Response.json({error:"Another generation is running."},{status:409});state.nexusBusy=true;
- const p=parsed.data;if(p.images.length&&(p.mode!=="simple"||p.continueId)){state.nexusBusy=false;return Response.json({error:"Image analysis requires a new Simple Chat turn."},{status:400});}let opts:GenerationOptions;try{opts=generationOptions(p.numCtx,p.numPredict);}catch{state.nexusBusy=false;return Response.json({error:"Output limit must not exceed half the context window."},{status:400});}const abort=new AbortController();const onAbort=()=>abort.abort();req.signal.addEventListener("abort",onAbort,{once:true});if(req.signal.aborted)abort.abort();
+ const p={...parsed.data,model:""};if(p.images.length&&(p.mode!=="simple"||p.continueId)){state.nexusBusy=false;return Response.json({error:"Image analysis requires a new Simple Chat turn."},{status:400});}let opts:GenerationOptions;try{opts=generationOptions(p.numCtx,p.numPredict);}catch{state.nexusBusy=false;return Response.json({error:"Output limit must not exceed half the context window."},{status:400});}const abort=new AbortController();const onAbort=()=>abort.abort();req.signal.addEventListener("abort",onAbort,{once:true});if(req.signal.aborted)abort.abort();
  const timer=setTimeout(()=>abort.abort(),15*60*1000);
  const release=()=>{clearTimeout(timer);req.signal.removeEventListener("abort",onAbort);state.nexusBusy=false;};
  let store:ReturnType<typeof db>;
- try{store=db();}catch{release();return Response.json({error:"Local database is unavailable."},{status:503});}
+ try{store=db();}catch{release();return Response.json({error:"Chat storage is temporarily unavailable."},{status:503});}
  const userId=randomUUID(),messageId=p.continueId||randomUUID(),runId=randomUUID(),now=Date.now();
  let previous="";
  let history:Turn[];let memoryContext="";let installed:string[]=[];
  try{
  const existing=store.select({ownerId:chats.ownerId}).from(chats).where(eq(chats.id,p.chatId)).get();if(existing&&existing.ownerId!==user.id){release();return new Response(null,{status:404});}
- installed=await models(AbortSignal.any([abort.signal,AbortSignal.timeout(5000)]));if(!installed.includes(p.model)){release();return Response.json({error:"Select an installed local model."},{status:400});}
+ installed=await models(AbortSignal.any([abort.signal,AbortSignal.timeout(5000)]));p.model=[process.env.OLLAMA_DEFAULT_MODEL||"qwen3:8b","qwen3:4b",...installed].find(m=>installed.includes(m))||"";if(!p.model){release();return Response.json({error:"NEXUS AI is temporarily unavailable."},{status:503});}
  if(p.continueId){const last=store.select().from(messages).where(eq(messages.chatId,p.chatId)).orderBy(asc(messages.createdAt),asc(messages.id)).all().at(-1);if(!last||last.id!==p.continueId||last.role!=="assistant"||!["complete","truncated","cancelled","error"].includes(last.status)||!last.content||last.content.length>1000000){release();return Response.json({error:"Only the most recent saved assistant response can be continued."},{status:400});}previous=last.content;}
  store.transaction(tx=>{tx.insert(chats).values({ownerId:user.id,id:p.chatId,title:p.text.slice(0,60),updatedAt:now,instructions:p.instructions}).onConflictDoUpdate({target:chats.id,set:{updatedAt:now,instructions:p.instructions},setWhere:eq(chats.ownerId,user.id)}).run();
  const owned=tx.select({id:chats.id}).from(chats).where(and(eq(chats.id,p.chatId),eq(chats.ownerId,user.id))).get();if(!owned)throw Error("Chat not owned");
@@ -35,7 +35,7 @@ export async function POST(req:Request){
  tx.insert(runs).values({id:runId,chatId:p.chatId,messageId,mode:p.mode,status:"running",createdAt:now}).run();});
  if(p.useMemory)memoryContext=store.select().from(memories).where(eq(memories.ownerId,user.id)).orderBy(desc(memories.createdAt)).limit(10).all().map(m=>m.content).join("\n").slice(0,4000);
  history=store.select().from(messages).where(eq(messages.chatId,p.chatId)).orderBy(asc(messages.createdAt),asc(messages.id)).all().filter(m=>m.status==="complete"&&m.id!==p.continueId).slice(-16).map(m=>({role:m.role,content:m.content}));
- }catch{release();return Response.json({error:"Could not initialize chat. Check Ollama and local storage."},{status:503});}
+ }catch{release();return Response.json({error:"Could not initialize chat. Please try again."},{status:503});}
  let answer=previous,lastFlush=0;const enc=new TextEncoder();
  const stream=new ReadableStream<Uint8Array>({async start(controller){
  const send=(e:StreamEvent)=>{if(!abort.signal.aborted)controller.enqueue(enc.encode("data: "+JSON.stringify(e)+"\n\n"));};
@@ -66,7 +66,7 @@ export async function POST(req:Request){
  const iterator=p.continueId?generate(p.model,[...prompt.slice(0,1),...history.slice(-4),{role:"assistant",content:previous.slice(-24000)},{role:"user",content:"Continue the preceding assistant response from the exact stopping point. Do not repeat existing code, headings, or opening fences. Output only the continuation, including closing fences when needed."}],abort.signal,opts):p.mode==="ecc"?runECC(p.model,history,p.agent,abort.signal,trace,instructions,opts):p.mode==="debate"?runDebate(p.model,installed,prompt,abort.signal,trace,opts):generate(p.model,prompt,abort.signal,opts);
  for await(const token of iterator){answer+=token;if(Date.now()-lastFlush>1000){store.update(messages).set({content:answer}).where(eq(messages.id,messageId)).run();lastFlush=Date.now();}send({type:"delta",text:token});}
  if(abort.signal.aborted)throw Error("Cancelled");finish("complete");send({type:"done",chatId:p.chatId,messageId});
- }catch(err){try{if(err instanceof OutputLimitError&&!abort.signal.aborted){finish("truncated");send({type:"done",chatId:p.chatId,messageId,status:"truncated"});}else{finish(abort.signal.aborted?"cancelled":"error");send({type:"error",message:"Generation interrupted. Check Ollama and ECC setup."});}}catch{/* preserve original failure */}}
+ }catch(err){try{if(err instanceof OutputLimitError&&!abort.signal.aborted){finish("truncated");send({type:"done",chatId:p.chatId,messageId,status:"truncated"});}else{finish(abort.signal.aborted?"cancelled":"error");send({type:"error",message:"Generation interrupted. Please try again."});}}catch{/* preserve original failure */}}
  finally{release();try{controller.close();}catch{/* disconnected */}}
  },cancel(){abort.abort();}});
  return new Response(stream,{headers:{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"}});

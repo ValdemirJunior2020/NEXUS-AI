@@ -39,15 +39,15 @@ export function galleryName(value:unknown):string|null{
  const entry=Array.isArray(unwrapped[0])?unwrapped[0][0]:unwrapped[0];
  if(!entry||typeof entry!=="object"||!("name" in entry)||typeof entry.name!=="string")return null;
  const name=entry.name;
- // Only accept a Gradio cache PNG path, never arbitrary URLs or arbitrary local file requests.
- if(!/^(?:[A-Za-z]:[\\/]|\/)[^\r\n]*[\\/]gradio[\\/][a-f0-9]{32,64}[\\/][^\\/]+\.png$/i.test(name)||name.split(/[\\/]/).includes(".."))return null;
+ // Only accept a Fooocus or Gradio cache PNG path, never arbitrary URLs or arbitrary local file requests.
+ if(!/^(?:[A-Za-z]:[\\/]|\/)[^\r\n]*[\\/](?:gradio|fooocus)[\\/][a-f0-9]{32,64}[\\/][^\\/]+\.png$/i.test(name)||name.split(/[\\/]/).includes(".."))return null;
  return name;
 }
 export async function generateImage(prompt:string,onProgress:(percent:number)=>void=()=>{}){
  const base=engine(),p=plan(await config(),prompt),session=randomUUID().replace(/-/g,"");let name:string|null=null;
  await queued(base,session,p.task,p.data);
  await queued(base,session,p.generate,[null],data=>{const percent=readProgress(data[0]);if(percent!==null)onProgress(percent);name=galleryName(data[p.gallery])||name;});
- if(!name)throw Error("Fooocus returned no recognized PNG gallery file. Check its terminal.");
+ if(!name)throw Error("Fooocus did not return a usable PNG. If its terminal reports a generation error, restart Fooocus; if it reports a saved image, check the configured cache location.");
  const response=await fetch(base+"/file="+encodeURIComponent(name),{redirect:"error",signal:AbortSignal.timeout(30000)});
  if(!response.ok||!response.body)throw Error("Could not retrieve the generated image.");
  const reader=response.body.getReader();const chunks:Uint8Array[]=[];let length=0;

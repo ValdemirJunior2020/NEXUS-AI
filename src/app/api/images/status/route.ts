@@ -1,0 +1,3 @@
+import {actor} from "@/server/auth";import {localEndpoint} from "@/server/guard";
+export const runtime="nodejs";export const dynamic="force-dynamic";
+export async function GET(req:Request){if(!actor(req))return new Response(null,{status:401});const headers={"Cache-Control":"no-store"};try{const base=localEndpoint(process.env.FOOOCUS_URL||"http://127.0.0.1:7865");const response=await fetch(base+"/config",{signal:AbortSignal.timeout(4000),redirect:"error",cache:"no-store"});if(!response.ok)throw Error();const config=await response.json();return Response.json({online:Array.isArray(config.components),generationReady:false},{headers});}catch{return Response.json({online:false,generationReady:false},{headers});}}

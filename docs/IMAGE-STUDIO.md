@@ -1,0 +1,2 @@
+# Image Studio
+The authenticated Image Studio checks Fooocus /config at loopback port 7865. Generation is deliberately disabled until the installed Gradio API chain is verified. Do not expose Fooocus directly through Cloudflare. No changes to other services. Test locally with two accounts before remote access. Next: verify installed config and event protocol; implement bounded generation and owner-scoped image storage. Netlify deployment is not included in this change.

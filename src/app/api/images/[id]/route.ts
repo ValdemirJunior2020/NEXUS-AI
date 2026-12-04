@@ -1,3 +1,0 @@
-import {actor} from "@/server/auth";import {readFile} from "node:fs/promises";import {resolve} from "node:path";
-export const runtime="nodejs";export const dynamic="force-dynamic";
-export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){const user=actor(req);if(!user)return new Response(null,{status:401});const {id}=await params;if(!/^[a-f0-9-]{36}$/.test(id))return new Response(null,{status:404});try{const b=await readFile(resolve(process.env.NEXUS_DATA_DIR||"data","images",user.id,id+".png"));return new Response(new Uint8Array(b),{headers:{"Content-Type":"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});}catch{return new Response(null,{status:404});}}

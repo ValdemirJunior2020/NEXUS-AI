@@ -1,0 +1,4 @@
+# Keep production builds manual until the local backend and hosting adapter pass tests.
+# Only exclude known upstream ECC test fixtures, not application code.
+[build.environment]
+  SECRETS_SCAN_OMIT_PATHS = "vendor/ecc/tests/hooks/governance-capture.test.js,vendor/ecc/tests/hooks/pre-bash-commit-quality.test.js"

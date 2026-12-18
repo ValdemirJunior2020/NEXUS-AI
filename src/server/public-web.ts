@@ -13,7 +13,7 @@ async function readDocument(value:string,signal?:AbortSignal,rss=false){
   // Pin the actual TLS socket to a validated IP; retain hostname for SNI/certificate and Host.
   const pinned=ips[0];
   const result=await new Promise<{redirect?:string;body?:string}>((resolve,reject)=>{
-   const req=request(url,{method:"GET",family:4,autoSelectFamily:false,agent:false,signal:abort,lookup:(_host,_opts,cb)=>cb(null,pinned,4),headers:{"User-Agent":"NexusAI/0.1 public-page reader","Accept":rss?"application/rss+xml,application/xml,text/xml":"text/html,text/plain","Accept-Encoding":"identity"}},res=>{
+   const req=request(url,{method:"GET",family:4,agent:false,signal:abort,lookup:(_host,_opts,cb)=>cb(null,pinned,4),headers:{"User-Agent":"NexusAI/0.1 public-page reader","Accept":rss?"application/rss+xml,application/xml,text/xml":"text/html,text/plain","Accept-Encoding":"identity"}},res=>{
     const status=res.statusCode||0;
     if([301,302,303,307,308].includes(status)&&res.headers.location){const redirect=res.headers.location;res.destroy();resolve({redirect});return;}
     if(status<200||status>=300||!(rss?/^(?:application\/(?:rss\+xml|xml)|text\/xml)\b/i:/^text\/(?:html|plain)\b/i).test(String(res.headers["content-type"]||""))||!["","identity"].includes(String(res.headers["content-encoding"]||"").toLowerCase())){res.destroy();reject(Error("Website returned unsupported content or HTTP "+status));return;}

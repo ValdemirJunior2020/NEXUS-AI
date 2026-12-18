@@ -9,7 +9,7 @@ export const token=()=>randomBytes(32).toString("base64url");
 export function passwordHash(password:string){const salt=randomBytes(16).toString("hex");return salt+":"+scryptSync(password,salt,64,{N:32768,r:8,p:1,maxmem:64*1024*1024}).toString("hex");}
 export function verifyPassword(password:string,stored:string){try{const [salt,key]=stored.split(":");const a=Buffer.from(key,"hex"),b=scryptSync(password,salt,64,{N:32768,r:8,p:1,maxmem:64*1024*1024});return a.length===b.length&&timingSafeEqual(a,b);}catch{return false;}}
 export function allowed(req:Request){return requestOriginAllowed(req.headers.get("host"),req.headers.get("origin"),req.method,process.env.NEXUS_PUBLIC_ORIGIN,req.headers.get("sec-fetch-site"));}
-export function remote(req:Request){return !["localhost:8795","127.0.0.1:8795"].includes(req.headers.get("host")||"");}
+export function remote(req:Request){return !["localhost:41873","127.0.0.1:41873"].includes(req.headers.get("host")||"");}
 export function sessionToken(req:Request){return req.headers.get("cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith("nexus_session="))?.slice(14)||"";}
 export function actor(req:Request):Actor|null{if(!allowed(req))return null;const raw=sessionToken(req);if(!/^[A-Za-z0-9_-]{43}$/.test(raw))return null;const result=db().select({id:users.id,email:users.email,role:users.role}).from(sessions).innerJoin(users,eq(users.id,sessions.userId)).where(and(eq(sessions.id,hashToken(raw)),gt(sessions.expiresAt,Date.now()),eq(users.active,1))).get();return result||null;}
 export function cookie(req:Request,value:string,maxAge:number){return "nexus_session="+value+"; Path=/; HttpOnly; SameSite=Strict; Max-Age="+maxAge+(remote(req)?"; Secure":"");}

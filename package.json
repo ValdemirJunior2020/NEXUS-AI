@@ -6,9 +6,9 @@
     "node": ">=22 <25"
   },
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 --port 8795",
+    "dev": "next dev --hostname 127.0.0.1 --port 41873",
     "build": "next build",
-    "start": "next start --hostname 127.0.0.1 --port 8795",
+    "start": "next start --hostname 127.0.0.1 --port 41873",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

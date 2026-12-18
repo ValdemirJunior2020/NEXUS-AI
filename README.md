@@ -17,7 +17,7 @@ npm test
 npm run dev
 ```
 
-Open http://127.0.0.1:8795. If Ollama isn't running, start the Ollama desktop app or run `ollama serve` in another terminal. Initial downloads require internet. Disable Ollama cloud functionality using its documented local-only setting (OLLAMA_NO_CLOUD=1) and restart Ollama; never select a cloud model. Use OS firewall egress restrictions if offline operation is a hard requirement.
+Open http://127.0.0.1:41873. If Ollama isn't running, start the Ollama desktop app or run `ollama serve` in another terminal. Initial downloads require internet. Disable Ollama cloud functionality using its documented local-only setting (OLLAMA_NO_CLOUD=1) and restart Ollama; never select a cloud model. Use OS firewall egress restrictions if offline operation is a hard requirement.
 
 For an existing checkout, use `git submodule update --init --recursive`. ECC is pinned to upstream commit 4adeee6732a12d1540f49a4d50a38ce8c97f9a53 and remains under its upstream MIT license. Review its code before executing any native plugin. No native ECC scripts execute in this starter. The preview uses actual ECC agent Markdown and a sequential planner → selected agent → reviewer → synthesis workflow. It explicitly does not execute tools, hooks, tests, or ECC Memory Vault writes. See [architecture and roadmap](docs/ARCHITECTURE.md).
 
